@@ -220,6 +220,20 @@ Content-Type: application/json
 `class` accepts a fully qualified name or an unambiguous short name.
 `filter` takes ORM search filters, e.g. `{"Title:PartialMatch": "news"}`.
 
+### Multilingual sites (Fluent)
+
+`query`, `get`, `create`, `update`, `delete`, `publish` and `unpublish` take an
+optional `locale`, e.g. `"locale": "en_GB"`. The call then runs in that Fluent
+locale: reads return the localised values, writes store them in that locale,
+and `publish` publishes that locale. Without `locale` the site default locale
+is used. The response carries the `locale` it ran in; records show their
+`Locale` and `SourceLocale` (a differing `SourceLocale` means the values are a
+fallback and the record has not been localised yet).
+
+`ping` and `schema` list the site's `locales`; `schema` also lists the class's
+`localisedFields`. Sending `locale` to a site without Fluent, or an unknown
+locale, is answered with 400.
+
 ### Discovering a site
 
 `classes` lists what is reachable; `schema` describes one class including field

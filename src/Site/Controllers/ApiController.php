@@ -14,6 +14,8 @@ use SilverStripe\Control\Director;
 use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
 use SilverStripe\Core\Injector\Injector;
+use TractorCow\Fluent\Model\Locale;
+use TractorCow\Fluent\State\FluentState;
 
 /**
  * JSON endpoint for SilverGate managed sites.
@@ -91,7 +93,12 @@ class ApiController extends Controller
 
             $payload = $this->readPayload($request);
 
-            return $this->respond($this->dispatch($action, $payload, $context));
+            $locale = $this->optionalString($payload, 'locale');
+            $result = $locale === null
+                ? $this->dispatch($action, $payload, $context)
+                : $this->inLocale($locale, fn () => $this->dispatch($action, $payload, $context));
+
+            return $this->respond($result);
         } catch (ApiException $e) {
             return $this->respond(['error' => $e->getMessage()], $e->getStatusCode());
         } catch (\Throwable $e) {
@@ -130,15 +137,16 @@ class ApiController extends Controller
                 'member' => $context->getMember()->Email,
                 'scope' => $context->getScope(),
                 'classes' => $context->getClasses(),
+                'locales' => $this->listLocales(),
             ],
 
             'classes' => [
                 'classes' => $schema->listClasses($context, $this->optionalString($payload, 'search')),
             ],
 
-            'schema' => $schema->describe(
+            'schema' => $this->describeLocalisation($schema->describe(
                 $policy->resolveClass($this->requireString($payload, 'class'), $context)
-            ),
+            )),
 
             'query' => $records->query(
                 $policy->resolveClass($this->requireString($payload, 'class'), $context),
@@ -202,6 +210,85 @@ class ApiController extends Controller
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Runs a call in a Fluent locale, so reads return and writes store the
+     * localised field values of that locale.
+     *
+     * @param callable(): array<string, mixed> $callback
+     * @return array<string, mixed>
+     */
+    protected function inLocale(string $locale, callable $callback): array
+    {
+        if (!class_exists(FluentState::class)) {
+            throw new ApiException('This site has no Fluent installed, so "locale" is not supported.', 400);
+        }
+
+        if (!Locale::getByLocale($locale)) {
+            throw new ApiException(sprintf(
+                'Unknown locale "%s". Available: %s.',
+                $locale,
+                implode(', ', array_column($this->listLocales() ?? [], 'locale'))
+            ), 400);
+        }
+
+        $result = FluentState::singleton()->withState(function (FluentState $state) use ($locale, $callback) {
+            $state->setLocale($locale);
+
+            return $callback();
+        });
+
+        return ['locale' => $locale] + $result;
+    }
+
+    /**
+     * Adds the site's locales and the class's localised fields to a schema,
+     * so a caller knows which fields differ per locale.
+     *
+     * @param array<string, mixed> $description
+     * @return array<string, mixed>
+     */
+    protected function describeLocalisation(array $description): array
+    {
+        $singleton = singleton($description['class']);
+
+        if (!$singleton->hasMethod('getLocalisedTables')) {
+            return $description;
+        }
+
+        $description['locales'] = $this->listLocales();
+        $description['localisedFields'] = array_values(array_unique(
+            array_merge([], ...array_values($singleton->getLocalisedTables()))
+        ));
+
+        return $description;
+    }
+
+    /**
+     * The Fluent locales of the site, or null without Fluent.
+     *
+     * @return array<int, array<string, mixed>>|null
+     */
+    protected function listLocales(): ?array
+    {
+        if (!class_exists(Locale::class)) {
+            return null;
+        }
+
+        $default = Locale::getDefault();
+        $locales = [];
+
+        foreach (Locale::getLocales() as $locale) {
+            $locales[] = [
+                'locale' => $locale->Locale,
+                'title' => $locale->Title,
+                'urlSegment' => $locale->getURLSegment(),
+                'default' => $default && $default->Locale === $locale->Locale,
+            ];
+        }
+
+        return $locales;
+    }
+
     protected function readPayload(HTTPRequest $request): array
     {
         // Multipart uploads carry their fields and the file as POST vars.

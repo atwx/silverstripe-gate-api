@@ -33,7 +33,8 @@ class ToolRegistry
         ],
         'schema' => [
             false,
-            'Describe one class: field types, valid Enum values and relations. '
+            'Describe one class: field types, valid Enum values and relations; on multilingual sites also '
+            . 'the locales and which fields are localised per locale. '
             . 'Call this before create or update.',
             [
                 'class' => [
@@ -117,6 +118,11 @@ class ToolRegistry
     ];
 
     /**
+     * Actions that read or write record content and so take a Fluent locale.
+     */
+    private const LOCALISED_ACTIONS = ['query', 'get', 'create', 'update', 'delete', 'publish', 'unpublish'];
+
+    /**
      * Presigned upload: the file itself never passes through MCP, which could
      * not carry binaries of any useful size.
      */
@@ -136,6 +142,15 @@ class ToolRegistry
         foreach (self::ACTIONS as $action => [$writes, $description, $properties, $required]) {
             if ($writes && !$mayWrite) {
                 continue;
+            }
+
+            if (in_array($action, self::LOCALISED_ACTIONS, true)) {
+                $properties['locale'] = [
+                    'type' => 'string',
+                    'description' => 'Fluent locale such as en_GB, for multilingual sites (see ping/sites_list). '
+                        . 'Reads return and writes store the values of that locale; publish publishes it. '
+                        . 'Default: the site default locale.',
+                ];
             }
 
             $tools[] = [
