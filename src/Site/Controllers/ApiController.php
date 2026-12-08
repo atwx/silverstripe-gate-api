@@ -233,6 +233,9 @@ class ApiController extends Controller
 
         $result = FluentState::singleton()->withState(function (FluentState $state) use ($locale, $callback) {
             $state->setLocale($locale);
+            // Behave like the CMS: records not yet localised stay reachable (with
+            // fallback values), so they can be translated.
+            $state->setIsFrontend(false);
 
             return $callback();
         });

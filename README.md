@@ -228,7 +228,8 @@ locale: reads return the localised values, writes store them in that locale,
 and `publish` publishes that locale. Without `locale` the site default locale
 is used. The response carries the `locale` it ran in; records show their
 `Locale` and `SourceLocale` (a differing `SourceLocale` means the values are a
-fallback and the record has not been localised yet).
+fallback and the record has not been localised yet). As in the CMS, records that
+are not localised yet are still found, so they can be translated with `update`.
 
 `ping` and `schema` list the site's `locales`; `schema` also lists the class's
 `localisedFields`. Sending `locale` to a site without Fluent, or an unknown
